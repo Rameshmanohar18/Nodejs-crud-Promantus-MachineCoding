@@ -10,7 +10,7 @@ import {
 
 import protectAdmin from "../Middleware/adminauthMiddleware.js";
 import validate from "../Middleware/validationMiddleware.js";
-import { createUserSchema } from "../Validations/authValidation.js";
+import { createUserSchema, updateUserSchema } from "../Validations/authValidation.js";
 
 const router = express.Router();
 
@@ -29,7 +29,7 @@ router.get("/", protectAdmin, getUsers);
 router.get("/:id", protectAdmin, getUserById);
 
 // Update user
-router.put("/:id", protectAdmin, updateUser);
+router.put("/:id", protectAdmin, validate(updateUserSchema), updateUser);
 
 // Soft delete
 router.delete("/:id", protectAdmin, deleteUser);

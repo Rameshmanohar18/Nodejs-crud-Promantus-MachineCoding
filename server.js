@@ -5,9 +5,12 @@ import helmet from "helmet";
 import morgan from "morgan";
 import compression from "compression";
 import rateLimit from "express-rate-limit";
+import mongoose from "mongoose";
 import connectDb from "./DB/connection.js";
 import setupSwagger from "./Config/Swagger.js";
 import requestId from "./Middleware/requestIdMiddleware.js";
+import errorHandler from "./Middleware/errorMiddleware.js";
+import AppError from "./Utils/AppError.js";
 import createAdminRoutes from "./Routes/adminRoutes.js";
 import userRoutes from "./Routes/userRoutes.js";
 
@@ -51,7 +54,9 @@ const authLimiter = rateLimit({
 });
 
 // ─── Request Logging ───────────────────────────────────────────────────────────
-app.use(morgan("dev"));                   // METHOD /path STATUS ms
+if (process.env.NODE_ENV !== "test") {
+  app.use(morgan("dev"));                 // METHOD /path STATUS ms
+}
 
 // ─── Body Parser ───────────────────────────────────────────────────────────────
 app.use(express.json());
@@ -75,20 +80,13 @@ app.get("/check", (_req, res) => {
 app.use("/api/admin", createAdminRoutes(authLimiter));
 app.use("/api/users", userRoutes);
 
-// http://localhost:5000/api/user
-
-// ─── 404 Handler ───────────────────────────────────────────────────────────────
-app.use((_req, res) => {
-  res.status(404).json({ message: "Route not found" });
+// ─── 404 Handler for Undefined Routes ──────────────────────────────────────────
+app.all("*", (req, _res, next) => {
+  next(new AppError(`Cannot find ${req.originalUrl} on this server`, 404));
 });
 
-// ─── Global Error Handler ──────────────────────────────────────────────────────
-app.use((err, _req, res, _next) => {
-  console.error(err.stack);
-  res.status(err.status || 500).json({
-    message: err.message || "Server Error",
-  });
-});
+// ─── Centralized Error Handler ────────────────────────────────────────────────
+app.use(errorHandler);
 
 // ─── Start Server ──────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
@@ -97,12 +95,19 @@ const server = app.listen(PORT, () => {
 });
 
 // ─── Graceful Shutdown ─────────────────────────────────────────────────────────
-// Allows in-flight requests to finish before closing
-const shutdown = (signal) => {
+const shutdown = async (signal) => {
   console.log(`\n${signal} received. Shutting down gracefully...`);
-  server.close(() => {
-    console.log("Server closed. Exiting process.");
-    process.exit(0);
+  
+  server.close(async () => {
+    console.log("HTTP server closed.");
+    try {
+      await mongoose.connection.close();
+      console.log("MongoDB connection closed.");
+      process.exit(0);
+    } catch (err) {
+      console.error("Error closing MongoDB connection:", err);
+      process.exit(1);
+    }
   });
 };
 
@@ -114,3 +119,5 @@ process.on("unhandledRejection", (reason) => {
   console.error("Unhandled Rejection:", reason);
   server.close(() => process.exit(1));
 });
+
+export default app;

@@ -3,7 +3,7 @@ import RefreshToken from "../Model/RefreshToken.js";
 
 export const generateAccessToken = (admin) => {
   return jwt.sign({ id: admin._id, role: admin.role }, process.env.JWT_SECRET, {
-    expiresIn: "8d",
+    expiresIn: "15m",
   });
 };
 
@@ -20,4 +20,3 @@ export const generateRefreshToken = async (admin) => {
 
   return token;
 };
-

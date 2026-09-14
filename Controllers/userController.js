@@ -3,23 +3,33 @@ import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { getUsers as getUsersPaginated } from "../Services/userService.js";
 import asyncHandler from "../Utils/asyncHandler.js";
+import AppError from "../Utils/AppError.js";
+
+// Helper to validate ObjectId format
+const validateObjectId = (id) => {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new AppError("Invalid user ID format", 400);
+  }
+};
 
 // ─── Create User ───────────────────────────────────────────────────────────────
 export const createUser = asyncHandler(async (req, res) => {
   const { name, email, password } = req.body;
 
   const userExists = await User.findOne({ email, isDeleted: false });
-  
-  if (userExists)
-    return res.status(400).json({ message: "User already exists" });
-
+  if (userExists) {
+    throw new AppError("A user with this email already exists", 400);
+  }
 
   const hashedPassword = await bcrypt.hash(password, 10);
-  
-  const user = await User.create({ name, email, password: hashedPassword });
-  console.log("🍕 user", user);
 
-  res.status(201).json({     
+  const user = await User.create({
+    name,
+    email,
+    password: hashedPassword,
+  });
+
+  res.status(201).json({
     _id: user._id,
     name: user.name,
     email: user.email,
@@ -27,30 +37,15 @@ export const createUser = asyncHandler(async (req, res) => {
 });
 
 // ─── Get All Users (Pagination + Search) ──────────────────────────────────────
-// Query params: ?page=1&limit=5&search=john
 export const getUsers = asyncHandler(async (req, res) => {
   const result = await getUsersPaginated(req.query);
-  console.log("🍋 result", result);
-   
-  res.json(result);
-  console.log(result);
+  res.status(200).json(result);
 });
-
-
-// Get users by Id
 
 // ─── Get Single User ───────────────────────────────────────────────────────────
 export const getUserById = asyncHandler(async (req, res) => {
-  // console.log("🔥 Controller hit for the getUserById:", req.params.id);
-
   const { id } = req.params;
-  console.log("🍿 id", id);
-  
-  if (!mongoose.Types.ObjectId.isValid(id)) {
-    return res.status(400).json({
-      message: "Invalid user id",  
-    });
-  }
+  validateObjectId(id);
 
   const user = await User.findOne({
     _id: id,
@@ -58,29 +53,38 @@ export const getUserById = asyncHandler(async (req, res) => {
   }).select("-password");
 
   if (!user) {
-    return res.status(404).json({
-      message: "User not found",
-    });
+    throw new AppError("User not found", 404);
   }
 
   res.status(200).json(user);
 });
 
-console.log("🥑 getUserById", getUserById);
-
 // ─── Update User ───────────────────────────────────────────────────────────────
 export const updateUser = asyncHandler(async (req, res) => {
-  const user = await User.findOne({ _id: req.params.id, isDeleted: false });
+  const { id } = req.params;
+  validateObjectId(id);
 
-  if (!user) return res.status(404).json({ message: "User not found" });
+  const user = await User.findOne({ _id: id, isDeleted: false });
+  if (!user) {
+    throw new AppError("User not found", 404);
+  }
 
-  user.name = req.body.name || user.name;
-  user.email = req.body.email || user.email;
+  // If email is being changed, verify it isn't already taken by another active user
+  if (req.body.email && req.body.email !== user.email) {
+    const existing = await User.findOne({ email: req.body.email, isDeleted: false });
+    if (existing) {
+      throw new AppError("Email is already in use by another account", 400);
+    }
+    user.email = req.body.email;
+  }
+
+  if (req.body.name) {
+    user.name = req.body.name;
+  }
 
   const updatedUser = await user.save();
-  console.log("🌽 updatedUser", updatedUser);
 
-  res.json({   
+  res.status(200).json({
     _id: updatedUser._id,
     name: updatedUser.name,
     email: updatedUser.email,
@@ -89,32 +93,40 @@ export const updateUser = asyncHandler(async (req, res) => {
 
 // ─── Soft Delete User ──────────────────────────────────────────────────────────
 export const deleteUser = asyncHandler(async (req, res) => {
-  const user = await User.findOne({ _id: req.params.id, isDeleted: false });
+  const { id } = req.params;
+  validateObjectId(id);
 
-  if (!user) return res.status(404).json({ message: "User not found" });
+  const user = await User.findOne({ _id: id, isDeleted: false });
+  if (!user) {
+    throw new AppError("User not found", 404);
+  }
 
   user.isDeleted = true;
   user.deletedAt = new Date();
   await user.save();
 
-  res.json({ message: "User deleted successfully" });
-  console.log("🌈  res.json",  res.json);
-
+  res.status(200).json({ message: "User deleted successfully" });
 });
 
 // ─── Restore Soft-Deleted User ─────────────────────────────────────────────────
-export const restoreUser = asyncHandler(async (req, res) => {     
-  const user = await User.findOne({ _id: req.params.id, isDeleted: true });
+export const restoreUser = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  validateObjectId(id);
 
-  if (!user)
-    return res.status(404).json({ message: "Deleted user not found" });
+  const user = await User.findOne({ _id: id, isDeleted: true });
+  if (!user) {
+    throw new AppError("Deleted user not found", 404);
+  }
+
+  // Check if an active user already took this email while it was deleted
+  const conflict = await User.findOne({ email: user.email, isDeleted: false });
+  if (conflict) {
+    throw new AppError("Cannot restore user: email is now used by another active account", 409);
+  }
 
   user.isDeleted = false;
   user.deletedAt = null;
   await user.save();
 
-  res.json({ message: "User restored successfully" });
+  res.status(200).json({ message: "User restored successfully" });
 });
- 
-
-// Complete CRUD operations in the ExpressJs, Nodejs and mongoDB

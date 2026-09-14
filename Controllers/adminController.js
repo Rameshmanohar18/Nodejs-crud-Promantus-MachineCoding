@@ -7,17 +7,16 @@ import {
   generateRefreshToken,
 } from "../Services/authService.js";
 import asyncHandler from "../Utils/asyncHandler.js";
+import AppError from "../Utils/AppError.js";
 
 // ─── Register Admin ────────────────────────────────────────────────────────────
 export const registerAdmin = asyncHandler(async (req, res) => {
-
-  console.log("Admin Registered Successfully")
-  
-  const { name, email, password, role } = req.body;
+  const { name, email, password } = req.body;
 
   const adminExists = await Admin.findOne({ email });
-  if (adminExists)
-    return res.status(400).json({ message: "Admin already exists" });
+  if (adminExists) {
+    throw new AppError("Admin with this email already exists", 400);
+  }
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -25,10 +24,8 @@ export const registerAdmin = asyncHandler(async (req, res) => {
     name,
     email,
     password: hashedPassword,
-    role: role || "Admin",
+    role: "Admin", // Force default Admin role for public registration
   });
-
-  console.log("🔥 admin", admin);
 
   const accessToken = generateAccessToken(admin);
   const refreshToken = await generateRefreshToken(admin);
@@ -50,7 +47,7 @@ export const loginAdmin = asyncHandler(async (req, res) => {
   const admin = await Admin.findOne({ email });
 
   if (!admin || !(await bcrypt.compare(password, admin.password))) {
-    return res.status(401).json({ message: "Invalid credentials" });
+    throw new AppError("Invalid email or password", 401);
   }
 
   const accessToken = generateAccessToken(admin);
@@ -70,23 +67,26 @@ export const loginAdmin = asyncHandler(async (req, res) => {
 export const refreshToken = asyncHandler(async (req, res) => {
   const { refreshToken } = req.body;
 
-  if (!refreshToken)
-    return res.status(400).json({ message: "Refresh token required" });
+  if (!refreshToken) {
+    throw new AppError("Refresh token is required", 400);
+  }
 
   const stored = await RefreshToken.findOne({ token: refreshToken });
-  if (!stored)
-    return res.status(403).json({ message: "Invalid refresh token" });
+  if (!stored) {
+    throw new AppError("Invalid refresh token", 403);
+  }
 
   if (stored.expiresAt < new Date()) {
     await RefreshToken.deleteOne({ token: refreshToken });
-    return res.status(403).json({ message: "Refresh token expired" });
+    throw new AppError("Refresh token has expired, please log in again", 403);
   }
 
   const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
 
   const admin = await Admin.findById(decoded.id);
-  if (!admin)
-    return res.status(403).json({ message: "Admin not found" });
+  if (!admin) {
+    throw new AppError("Admin not found", 403);
+  }
 
   const newAccessToken = generateAccessToken(admin);
 
@@ -97,8 +97,9 @@ export const refreshToken = asyncHandler(async (req, res) => {
 export const logoutAdmin = asyncHandler(async (req, res) => {
   const { refreshToken } = req.body;
 
-  if (!refreshToken)
-    return res.status(400).json({ message: "Refresh token required" });
+  if (!refreshToken) {
+    throw new AppError("Refresh token is required", 400);
+  }
 
   await RefreshToken.deleteOne({ token: refreshToken });
 
