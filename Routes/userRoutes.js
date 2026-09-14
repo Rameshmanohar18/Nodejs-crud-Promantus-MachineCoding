@@ -6,15 +6,17 @@ import {
   updateUser,
   deleteUser,
   restoreUser,
+  hardDeleteUser,
 } from "../Controllers/userController.js";
 
 import protectAdmin from "../Middleware/adminauthMiddleware.js";
+import authorizeRoles from "../Middleware/roleMiddleware.js";
 import validate from "../Middleware/validationMiddleware.js";
 import { createUserSchema, updateUserSchema } from "../Validations/authValidation.js";
 
 const router = express.Router();
 
-// Create user (Admin)
+// ─── Standard Admin Protected Routes ──────────────────────────────────────────
 router.post(
   "/",
   protectAdmin,
@@ -22,19 +24,18 @@ router.post(
   createUser
 );
 
-// Get all users (Admin)
 router.get("/", protectAdmin, getUsers);
-
-// Get single user by ID
 router.get("/:id", protectAdmin, getUserById);
-
-// Update user
 router.put("/:id", protectAdmin, validate(updateUserSchema), updateUser);
-
-// Soft delete
-router.delete("/:id", protectAdmin, deleteUser);
-
-// Restore user
+router.delete("/:id", protectAdmin, deleteUser); // Soft delete
 router.patch("/:id/restore", protectAdmin, restoreUser);
+
+// ─── SuperAdmin Exclusive Route (RBAC) ────────────────────────────────────────
+router.delete(
+  "/:id/hard-delete",
+  protectAdmin,
+  authorizeRoles("SuperAdmin"),
+  hardDeleteUser
+);
 
 export default router;

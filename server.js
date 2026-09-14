@@ -37,17 +37,17 @@ app.use(compression());                   // Gzip compress all responses
 // ─── Request ID ────────────────────────────────────────────────────────────────
 app.use(requestId);                       // Attach X-Request-Id to every request
 
-// ─── Global Rate Limit (100 req / 15 min per IP) ──────────────────────────────
-const globalLimiter = rateLimit({
+// ─── Rate Limiters ─────────────────────────────────────────────────────────────
+const noopLimiter = (_req, _res, next) => next();
+
+const globalLimiter = process.env.NODE_ENV === "test" ? noopLimiter : rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 100,
   message: { message: "Too many requests, please try again after 15 minutes" },
 });
 app.use(globalLimiter);
 
-// ─── Strict Auth Rate Limit (5 attempts / 15 min per IP) ──────────────────────
-// Applied only to login & register routes
-const authLimiter = rateLimit({
+const authLimiter = process.env.NODE_ENV === "test" ? noopLimiter : rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
   message: { message: "Too many login attempts, please try again after 15 minutes" },
@@ -62,7 +62,9 @@ if (process.env.NODE_ENV !== "test") {
 app.use(express.json());
 
 // ─── Database ──────────────────────────────────────────────────────────────────
-connectDb();
+if (process.env.NODE_ENV !== "test") {
+  connectDb();
+}
 
 // ─── Swagger Docs ──────────────────────────────────────────────────────────────
 setupSwagger(app);
@@ -81,7 +83,7 @@ app.use("/api/admin", createAdminRoutes(authLimiter));
 app.use("/api/users", userRoutes);
 
 // ─── 404 Handler for Undefined Routes ──────────────────────────────────────────
-app.all("*", (req, _res, next) => {
+app.use((req, _res, next) => {
   next(new AppError(`Cannot find ${req.originalUrl} on this server`, 404));
 });
 
@@ -90,9 +92,13 @@ app.use(errorHandler);
 
 // ─── Start Server ──────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
-const server = app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
-});
+let server;
+
+if (process.env.NODE_ENV !== "test") {
+  server = app.listen(PORT, () => {
+    console.log(`Server is running on port ${PORT}`);
+  });
+}
 
 // ─── Graceful Shutdown ─────────────────────────────────────────────────────────
 const shutdown = async (signal) => {
