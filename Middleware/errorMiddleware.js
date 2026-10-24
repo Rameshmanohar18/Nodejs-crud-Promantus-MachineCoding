@@ -4,9 +4,11 @@ import AppError from "../Utils/AppError.js";
  * Centralized Global Error Handling Middleware
  */
 const errorHandler = (err, req, res, _next) => {
-  let error = { ...err };
-  error.message = err.message;
-  error.statusCode = err.statusCode || 500;
+  let error = err;
+
+  if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
+    error = new AppError("Request body contains invalid JSON", 400);
+  }
 
   // Handle Invalid MongoDB ObjectId (CastError)
   if (err.name === "CastError") {
@@ -35,14 +37,21 @@ const errorHandler = (err, req, res, _next) => {
     error = new AppError("Your token has expired. Please log in again.", 401);
   }
 
+  const statusCode = error.statusCode || 500;
+  const message = error.isOperational
+    ? error.message
+    : statusCode < 500
+      ? error.message
+      : "Internal Server Error";
+
   // Log error for developers
   if (process.env.NODE_ENV !== "test") {
     console.error(`❌ [${req.method}] ${req.originalUrl} - Error:`, err.message || err);
   }
 
-  res.status(error.statusCode || 500).json({
+  res.status(statusCode).json({
     status: error.status || "error",
-    message: error.message || "Internal Server Error",
+    message,
     requestId: req.requestId,
     ...(process.env.NODE_ENV === "development" && { stack: err.stack }),
   });

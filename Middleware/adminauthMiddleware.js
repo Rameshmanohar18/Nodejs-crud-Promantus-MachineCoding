@@ -1,38 +1,31 @@
 import jwt from "jsonwebtoken";
 import Admin from "../Model/admin.js";
+import asyncHandler from "../Utils/asyncHandler.js";
+import AppError from "../Utils/AppError.js";
 
-const protectAdmin = async (req, res, next) => {
-
-  
-  try {
-    const authHeader = req.headers.authorization;
-
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({ message: "No token provided" });
-    }
-
-    const token = authHeader.split(" ")[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    const admin = await Admin.findById(decoded.id).select("-password");
-
-    if (!admin) {
-      return res.status(401).json({ message: "Admin not found" });
-    }
-
-    req.admin = admin;
-    
-    next();
-  } catch (error) {
-    if (error.name === "TokenExpiredError") {
-      return res.status(401).json({ message: "Token expired, please refresh" });
-    }
-    
-    // Log the exact error to the terminal to see what went wrong (e.g., malformed token, bad signature)
-    console.error("JWT Verification Error:", error.message);
-    
-    return res.status(401).json({ message: "Invalid token" });
+const protectAdmin = asyncHandler(async (req, _res, next) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith("Bearer ")) {
+    throw new AppError("Authentication token is required", 401);
   }
-};
+
+  let decoded;
+  try {
+    decoded = jwt.verify(authHeader.slice("Bearer ".length), process.env.JWT_SECRET);
+  } catch (error) {
+    throw new AppError(
+      error.name === "TokenExpiredError" ? "Token expired, please refresh" : "Invalid token",
+      401
+    );
+  }
+
+  const admin = await Admin.findById(decoded.id).select("-password");
+  if (!admin) {
+    throw new AppError("Admin not found", 401);
+  }
+
+  req.admin = admin;
+  next();
+});
 
 export default protectAdmin;

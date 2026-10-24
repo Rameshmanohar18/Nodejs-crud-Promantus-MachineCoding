@@ -12,6 +12,7 @@ describe("Admin Authentication API", () => {
   it("should successfully register an admin and return tokens", async () => {
     const res = await request(app)
       .post("/api/admin/register")
+      .set("x-admin-setup-key", process.env.ADMIN_REGISTRATION_KEY)
       .send(adminPayload);
 
     expect(res.status).toBe(201);
@@ -21,18 +22,25 @@ describe("Admin Authentication API", () => {
   });
 
   it("should fail registration if email already exists", async () => {
-    await request(app).post("/api/admin/register").send(adminPayload);
+    await request(app)
+      .post("/api/admin/register")
+      .set("x-admin-setup-key", process.env.ADMIN_REGISTRATION_KEY)
+      .send(adminPayload);
 
     const res = await request(app)
       .post("/api/admin/register")
+      .set("x-admin-setup-key", process.env.ADMIN_REGISTRATION_KEY)
       .send(adminPayload);
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
     expect(res.body.message).toMatch(/already exists/i);
   });
 
   it("should login registered admin with correct credentials", async () => {
-    await request(app).post("/api/admin/register").send(adminPayload);
+    await request(app)
+      .post("/api/admin/register")
+      .set("x-admin-setup-key", process.env.ADMIN_REGISTRATION_KEY)
+      .send(adminPayload);
 
     const res = await request(app).post("/api/admin/login").send({
       email: adminPayload.email,
@@ -45,7 +53,10 @@ describe("Admin Authentication API", () => {
   });
 
   it("should reject login with incorrect password", async () => {
-    await request(app).post("/api/admin/register").send(adminPayload);
+    await request(app)
+      .post("/api/admin/register")
+      .set("x-admin-setup-key", process.env.ADMIN_REGISTRATION_KEY)
+      .send(adminPayload);
 
     const res = await request(app).post("/api/admin/login").send({
       email: adminPayload.email,

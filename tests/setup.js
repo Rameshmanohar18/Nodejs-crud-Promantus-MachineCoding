@@ -9,6 +9,7 @@ beforeAll(async () => {
   process.env.NODE_ENV = "test";
   process.env.JWT_SECRET = "test_jwt_secret_key_12345";
   process.env.JWT_REFRESH_SECRET = "test_jwt_refresh_secret_key_67890";
+  process.env.ADMIN_REGISTRATION_KEY = "test_admin_setup_key";
 
   mongoServer = await MongoMemoryServer.create();
   const uri = mongoServer.getUri();

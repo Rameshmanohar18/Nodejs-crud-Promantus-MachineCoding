@@ -7,11 +7,14 @@ describe("User CRUD API Endpoints", () => {
 
   beforeEach(async () => {
     // Register and get fresh admin token
-    const res = await request(app).post("/api/admin/register").send({
-      name: "Admin User",
-      email: `admin_${Date.now()}@test.com`,
-      password: "password123",
-    });
+    const res = await request(app)
+      .post("/api/admin/register")
+      .set("x-admin-setup-key", process.env.ADMIN_REGISTRATION_KEY)
+      .send({
+        name: "Admin User",
+        email: `admin_${Date.now()}@test.com`,
+        password: "password123",
+      });
     adminToken = res.body.accessToken;
   });
 

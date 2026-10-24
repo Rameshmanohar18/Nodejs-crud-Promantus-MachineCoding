@@ -1,4 +1,5 @@
 import express from "express";
+import { timingSafeEqual } from "node:crypto";
 import {
   registerAdmin,
   loginAdmin,
@@ -7,9 +8,12 @@ import {
 } from "../Controllers/adminController.js";
 import protectAdmin from "../Middleware/adminauthMiddleware.js";
 import validate from "../Middleware/validationMiddleware.js";
+import AppError from "../Utils/AppError.js";
 import {
   registerSchema,
   loginSchema,
+  refreshTokenSchema,
+  logoutSchema,
 } from "../Validations/authValidation.js";
 
 /**
@@ -20,10 +24,28 @@ const createAdminRoutes = (authLimiter) => {
   const router = express.Router();
 
   // ─── Public Routes (strict rate limited) ────────────────────────────────────
-  router.post("/register", authLimiter, validate(registerSchema), registerAdmin);
+  router.post(
+    "/register",
+    authLimiter,
+    (req, _res, next) => {
+      const setupKey = process.env.ADMIN_REGISTRATION_KEY;
+      const expected = Buffer.from(setupKey || "");
+      const supplied = Buffer.from(req.get("x-admin-setup-key") || "");
+      if (
+        expected.length === 0 ||
+        supplied.length !== expected.length ||
+        !timingSafeEqual(supplied, expected)
+      ) {
+        return next(new AppError("Admin registration is not authorized", 403));
+      }
+      next();
+    },
+    validate(registerSchema),
+    registerAdmin
+  );
   router.post("/login", authLimiter, validate(loginSchema), loginAdmin);
-  router.post("/refresh-token", refreshToken);
-  router.post("/logout", logoutAdmin);
+  router.post("/refresh-token", validate(refreshTokenSchema), refreshToken);
+  router.post("/logout", validate(logoutSchema), logoutAdmin);
 
   // ─── Protected Routes ────────────────────────────────────────────────────────
   router.get("/profile", protectAdmin, (req, res) => {

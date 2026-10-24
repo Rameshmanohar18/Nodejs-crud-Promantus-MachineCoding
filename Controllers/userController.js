@@ -63,9 +63,9 @@ export const getUserById = asyncHandler(async (req, res) => {
 
   const user = await User.findOne({
     _id: id,
-    isDeleted: false,
+    isDeleted: false,                        
   }).select("-password");
-
+       
   if (!user) {
     throw new AppError("User not found", 404);
   }

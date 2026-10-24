@@ -15,7 +15,7 @@ export const registerAdmin = asyncHandler(async (req, res) => {
 
   const adminExists = await Admin.findOne({ email });
   if (adminExists) {
-    throw new AppError("Admin with this email already exists", 400);
+    throw new AppError("Admin with this email already exists", 409);
   }
 
   const hashedPassword = await bcrypt.hash(password, 10);
@@ -67,16 +67,12 @@ export const loginAdmin = asyncHandler(async (req, res) => {
 export const refreshToken = asyncHandler(async (req, res) => {
   const { refreshToken } = req.body;
 
-  if (!refreshToken) {
-    throw new AppError("Refresh token is required", 400);
-  }
-
   const stored = await RefreshToken.findOne({ token: refreshToken });
   if (!stored) {
     throw new AppError("Invalid refresh token", 403);
   }
 
-  if (stored.expiresAt < new Date()) {
+  if (!stored.expiresAt || stored.expiresAt <= new Date()) {
     await RefreshToken.deleteOne({ token: refreshToken });
     throw new AppError("Refresh token has expired, please log in again", 403);
   }
@@ -96,10 +92,6 @@ export const refreshToken = asyncHandler(async (req, res) => {
 // ─── Logout Admin ──────────────────────────────────────────────────────────────
 export const logoutAdmin = asyncHandler(async (req, res) => {
   const { refreshToken } = req.body;
-
-  if (!refreshToken) {
-    throw new AppError("Refresh token is required", 400);
-  }
 
   await RefreshToken.deleteOne({ token: refreshToken });
 

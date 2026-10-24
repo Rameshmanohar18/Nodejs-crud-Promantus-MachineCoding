@@ -62,14 +62,15 @@ Response:
 POST {{baseUrl}}/api/admin/register
 ```
 
+Header: `x-admin-setup-key: {{adminRegistrationKey}}` (the value must match `ADMIN_REGISTRATION_KEY` in the server environment).
+
 Body:
 
 ```json
 {
   "name": "Ramesh Admin",
   "email": "admin@example.com",
-  "password": "123456",
-  "role": "Admin"
+  "password": "123456"
 }
 ```
 
