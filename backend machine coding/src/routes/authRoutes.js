@@ -9,7 +9,7 @@ import { slidingWindowRateLimit } from "../middleware/slidingWindowRateLimit.js"
 
 const router = Router();
 const loginSchema = Joi.object({
-  email: Joi.string().trim().lowercase().email().required(),
+  email: Joi.string().trim().lowercase().email({ tlds: { allow: false } }).required(),
   password: Joi.string().required(),
 });
 const refreshSchema = Joi.object({ refreshToken: Joi.string().min(40).required() });

@@ -11,7 +11,7 @@ export const attachSocketServer = (httpServer) => {
       const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
       const actor = await Admin.findById(payload.sub).select("role").lean();
       if (!actor || !["Admin", "SuperAdmin"].includes(actor.role)) return next(new Error("Admin access required"));
-      socket.data.actor = { id: String(payload.sub), role: actor.role };
+      socket.data.actor = { id: String(payload.sub), role: a  ctor.role };
       next();
     } catch {
       next(new Error("Invalid authentication token"));

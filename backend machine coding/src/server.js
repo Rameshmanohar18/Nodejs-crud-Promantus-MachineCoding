@@ -1,7 +1,7 @@
 import "dotenv/config";
 import http from "node:http";
 import mongoose from "mongoose";
-import appFactory from "./app.js";
+import { createApp } from "./app.js";
 import { connectRedis, redis } from "./config/redis.js";
 import { attachSocketServer } from "./realtime/socket.js";
 import { startCronJobs } from "./jobs/cronJobs.js";
@@ -13,10 +13,14 @@ const missing = required.filter((key) => !process.env[key]);
 if (missing.length) throw new Error(`Missing environment variables: ${missing.join(", ")}`);
 
 await mongoose.connect(process.env.MONGO_URI);
-await connectRedis();
+try {
+  await connectRedis();
+} catch (error) {
+  logger.warn("Redis unavailable, running without cache", { error: error.message });
+}
 const server = http.createServer();
 const io = attachSocketServer(server);
-const app = appFactory({ io });
+const app = createApp({ io });
 server.on("request", app);
 const cronJobs = startCronJobs();
 let cpuBaseline = process.cpuUsage();

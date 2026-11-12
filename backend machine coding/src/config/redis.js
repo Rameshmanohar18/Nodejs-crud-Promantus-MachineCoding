@@ -9,8 +9,15 @@ export const redisConnection = {
 };
 
 export const redis = new Redis({ ...redisConnection, maxRetriesPerRequest: 1, lazyConnect: true });
+redis.on("error", (err) => {
+  // Gracefully handle connection error when Redis server is offline
+});
 
 export const connectRedis = async () => {
-  if (redis.status === "wait") await redis.connect();
-  return redis;
+  try {
+    if (redis.status === "wait") await redis.connect();
+    return redis;
+  } catch (err) {
+    return null;
+  }
 };
